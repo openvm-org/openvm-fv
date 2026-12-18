@@ -49,6 +49,9 @@ jobs:
           use-mathlib-cache: "true"
           use-github-cache: "false"
 
+      - name: Axiom-footprint audit for RV32IM equivalences (kernel collectAxioms allowlist)
+        run: lake build OpenvmFv.Audit
+
       - name: Save .lake cache
         if: always() && steps.cache-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
