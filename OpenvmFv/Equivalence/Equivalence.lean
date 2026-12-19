@@ -1850,7 +1850,7 @@ namespace RV32IM.Equivalence
       let rd : regidx := ⟨ (Transpiler.wrap_to_regidx rd_ptr).val, by simp ⟩
       let rs1 : regidx := ⟨ (Transpiler.wrap_to_regidx rs1_ptr).val, by simp ⟩
       let imm : BitVec 12 := BitVec.ofNat 12 imm
-      let instr : instruction := .LOAD (imm, rs1, rd, true, 4)
+      let instr : instruction := .LOAD (imm, rs1, rd, false, 4)
       execute_instruction instr state =
       (bus_effect (_executionBus_row air row) (_memoryBus_row air row) state).2
   := by
