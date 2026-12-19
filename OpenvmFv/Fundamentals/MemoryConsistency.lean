@@ -92,43 +92,47 @@ namespace Consistency
       obtain ⟨ chip, h_in, h_entry ⟩ := h_in
       exact @WFConstraints.rising_pairs_on_memory_bus chip.ChipType chip.chip μ chip.inst_wf entry.1 entry.2 h_entry
 
-    /-- The overall memory bus, quotiented on `ptr` -/
+    /-- The overall memory bus, quotiented on `(as_tag, ptr)` -/
     def memory_bus_per_ptr
       (chips : List (WFChip μ))
+      (as_tag : FBB)
       (ptr : Fin OpenVM_address_space_size)
     :
       List (List FBB × List FBB)
     :=
-      List.filter (fun (a, _) ↦ a[1]! = ptr.val) (memory_bus chips)
+      List.filter (fun (a, _) ↦ (a[0]! == as_tag) && (a[1]! = ptr.val)) (memory_bus chips)
 
-    /-- Each memory bus per-pointer is a sub-bus of the memory bus -/
+    /-- Each memory bus per `(as_tag, ptr)` is a sub-bus of the memory bus -/
     lemma memory_bus_per_ptr_is_sublist
       (chips : List (WFChip μ))
+      (as_tag : FBB)
       (ptr : Fin OpenVM_address_space_size)
     :
-      List.Sublist (memory_bus_per_ptr chips ptr) (memory_bus chips)
+      List.Sublist (memory_bus_per_ptr chips as_tag ptr) (memory_bus chips)
     := by
       simp [memory_bus_per_ptr]
 
-    /-- Length of memory bus per-pointer is at most the length of the entire memory bus -/
+    /-- Length of memory bus per `(as_tag, ptr)` is at most the length of the entire memory bus -/
     lemma memory_bus_per_ptr_length
       (chips : List (WFChip μ))
+      (as_tag : FBB)
       (ptr : Fin OpenVM_address_space_size)
     :
-      (memory_bus_per_ptr chips ptr).length ≤ (memory_bus chips).length
+      (memory_bus_per_ptr chips as_tag ptr).length ≤ (memory_bus chips).length
     := by
       apply List.Sublist.length_le
       apply memory_bus_per_ptr_is_sublist
 
-    /-- The memory bus per-pointer is a rising bus -/
+    /-- The memory bus per `(as_tag, ptr)` is a rising bus -/
     lemma memory_bus_per_ptr_is_rising_bus
       (chips : List (WFChip μ))
+      (as_tag : FBB)
       (ptr : Fin OpenVM_address_space_size)
     :
-      ∀ entry ∈ (memory_bus_per_ptr chips ptr), μ entry.1 < μ entry.2
+      ∀ entry ∈ (memory_bus_per_ptr chips as_tag ptr), μ entry.1 < μ entry.2
     := by
       intro entry h_in; apply (memory_bus_is_rising_bus chips)
-      have := memory_bus_per_ptr_is_sublist chips ptr
+      have := memory_bus_per_ptr_is_sublist chips as_tag ptr
       grind
 
   end Memory
@@ -163,19 +167,20 @@ namespace Consistency
         omega
 
     include bus_length in
-    /-- Consistency of the memory bus per-pointer -/
+    /-- Consistency of the memory bus per `(as_tag, ptr)` -/
     theorem memory_bus_consistency_per_ptr
+      (as_tag : FBB)
       (ptr : Fin OpenVM_address_space_size)
-      -- Memory bus per-pointer is either empty or is balanced by single balancers per-pointer, as per the OpenVM codebase
+      -- Memory bus per `(as_tag, ptr)` is either empty or is balanced by single balancers per `(as_tag, ptr)`, as per the OpenVM codebase
       (balanced_memory_bus_per_ptr :
-        memory_bus_per_ptr chips ptr = [] ∨
-        (0 < (memory_bus_per_ptr chips ptr).length ∧
-          InteractionList.is_balanced ([((1 : FBB), lb)] ++ (rising_bus μ (memory_bus_per_ptr chips ptr) (memory_bus_per_ptr_is_rising_bus chips ptr)) ++ [((-1 : FBB), rb)])))
+        memory_bus_per_ptr chips as_tag ptr = [] ∨
+        (0 < (memory_bus_per_ptr chips as_tag ptr).length ∧
+          InteractionList.is_balanced ([((1 : FBB), lb)] ++ (rising_bus μ (memory_bus_per_ptr chips as_tag ptr) (memory_bus_per_ptr_is_rising_bus chips as_tag ptr)) ++ [((-1 : FBB), rb)])))
     :
-      -- The memory at `ptr` is either not accessed during the execution
-      (memory_bus_per_ptr chips ptr = []) ∨
+      -- The memory at `(as_tag, ptr)` is either not accessed during the execution
+      (memory_bus_per_ptr chips as_tag ptr = []) ∨
         -- or is accessed in a consistent manner
-        ∃ xs, (memory_bus_per_ptr chips ptr).Perm (List.zip (lb :: xs) (xs ++ [rb])) ∧
+        ∃ xs, (memory_bus_per_ptr chips as_tag ptr).Perm (List.zip (lb :: xs) (xs ++ [rb])) ∧
           List.Pairwise (fun x₁ x₂ ↦ μ x₁ < μ x₂) (lb :: xs ++ [rb])
     := by
       obtain h_length | ⟨ h_length, balanced_memory_bus_per_ptr ⟩ := balanced_memory_bus_per_ptr
@@ -186,7 +191,7 @@ namespace Consistency
                 (h_balance := balanced_memory_bus_per_ptr)
         . simp +arith at *
           rw [rising_bus_length]
-          have h_len := memory_bus_per_ptr_length chips ptr
+          have h_len := memory_bus_per_ptr_length chips as_tag ptr
           omega
 
   end ConsistencyProofs

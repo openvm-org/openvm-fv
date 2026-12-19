@@ -275,7 +275,7 @@ namespace Equivalence.JalR
     simp [VmAirWrapper_Rv32JalrAdapterAir_Rv32JalrCoreAir_constraint_and_interaction_simplification] at h_constraints
     obtain ⟨ c0, c1, c2, c3, c4, c5, c6, c7, c8, c9 ⟩ := h_constraints
     simp_all
-    obtain ⟨ imm, rd, rs1, h_instruction, h_rd ⟩ := Transpiler.transpiler_opcode_565 h_transpile.1 h_transpile.2.2.2.1
+    obtain ⟨ imm, rs1, rd, h_instruction, h_rd ⟩ := Transpiler.transpiler_opcode_565 h_transpile.1 h_transpile.2.2.2.1
     rewrite [h_instruction] at h_transpile
     unfold Transpiler.transpile_op at h_transpile
     rewrite [if_pos (by constructor <;> assumption)] at h_transpile
@@ -429,7 +429,7 @@ namespace Equivalence.JalR
       obtain ⟨instr, mult, result, h_transpile⟩ := h_transpile
 
       have h_op' := Transpiler.transpiler_opcode_565 h_transpile.1 (by simp [h_transpile])
-      obtain ⟨ imm, rd, rs1, h_instr, h_nrd ⟩ := h_op'
+      obtain ⟨ imm, rs1, rd, h_instr, h_nrd ⟩ := h_op'
       subst instr; simp [Transpiler.transpile_op] at h_transpile
       have h_nrd' : ¬ ((rd == regidx.Regidx 0#5) = true) := by obtain ⟨ rd, prd ⟩ := rd; simp at h_nrd prd; interval_cases rd <;> simp at h_nrd ⊢ <;> rfl
       rw [if_neg h_nrd'] at h_transpile
