@@ -171,34 +171,15 @@ section General
 include
   row_in_range
   constraints
-  propertiesToAssume
 in
-lemma needs_write_eq_is_valid
+lemma needs_write_of_is_valid_zero
+  (h_inv : air.core.is_valid row 0 = 0)
 :
-  air.adapter.needs_write row 0 = air.core.is_valid row 0
+  air.adapter.needs_write row 0 = 0
 := by
-  obtain ⟨ pa_exec, pa_mem, pa_range, pa_read, pa_bit ⟩ := propertiesToAssume
   rw [allHold_simplified_of_allHold] at constraints
   simp [VmAirWrapper_Rv32JalrAdapterAir_Rv32JalrCoreAir_constraint_and_interaction_simplification] at constraints
-  obtain ⟨ c0, c1, c2, c3, c4, c5, c6, c7, c8, c9 ⟩ := constraints
-  obtain row_valid | row_valid := c1
-  . simp_all
-  . clear pa_mem pa_range
-    simp [row_valid, VmAirWrapper_Rv32JalrAdapterAir_Rv32JalrCoreAir_constraint_and_interaction_simplification]
-      at pa_exec pa_read pa_bit
-    simp [Interaction.ProgramBusEntry.operand_properties] at pa_read
-    obtain ⟨ instruction, data, h_transpile,
-             hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8 ⟩ := pa_read
-    have h_alignment := Transpiler.pc_aligned_of_some h_transpile
-    have h_bound := Transpiler.pc_bound_of_some h_transpile
-    obtain ⟨ imm, rs1, rd, eq_instr, nz_rd ⟩ := Transpiler.transpiler_opcode_565 h_transpile (by simp_all)
-    subst instruction; dsimp [Transpiler.transpile_op] at h_transpile
-    rw [if_pos (by grind)] at h_transpile
-    split_ifs at h_transpile with z_rd
-    all_goals
-      simp [-Vector.mk_eq] at h_transpile
-      symm at h_transpile
-      simp_all
+  grind
 
 include
   row_valid
@@ -226,13 +207,11 @@ theorem spec_jalr
        BitVec.signExtend 32 (BitVec.ofNat 12 (air.core.imm row 0)))
 := by
   simp [VmAirWrapper_Rv32JalrAdapterAir_Rv32JalrCoreAir_constraint_and_interaction_simplification] at row_valid
-  have needs_write_eq_is_valid := needs_write_eq_is_valid _ air row row_in_range constraints propertiesToAssume
   obtain ⟨ pa_exec, pa_mem, pa_range, pa_read, pa_bit ⟩ := propertiesToAssume
   rw [allHold_simplified_of_allHold] at constraints
   simp [and_assoc,
         row_valid,
         show (2013265920 : FBB) = -1 by decide,
-        needs_write_eq_is_valid,
         VmAirWrapper_Rv32JalrAdapterAir_Rv32JalrCoreAir_constraint_and_interaction_simplification]
     at pa_exec pa_mem pa_range pa_read pa_bit axioms constraints
   simp [Interaction.ProgramBusEntry.operand_properties] at pa_read
@@ -240,15 +219,21 @@ theorem spec_jalr
            hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8 ⟩ := pa_read
   have h_alignment := Transpiler.pc_aligned_of_some h_transpile
   have h_bound := Transpiler.pc_bound_of_some h_transpile
-  obtain ⟨ imm, rs1, rd, eq_instr, nz_rd ⟩ := Transpiler.transpiler_opcode_565 h_transpile (by grind)
-  subst instruction; dsimp [Transpiler.transpile_op] at h_transpile
-  rw [if_pos (by grind)] at h_transpile
-  split_ifs at h_transpile with z_rd
-  all_goals
-    simp [-Vector.mk_eq] at h_transpile
-    subst data; simp at *
-  obtain ⟨ ub_rs1_ptr, ub_rs10, ub_rs11, ub_rs12, ub_rs13,
-           ub_rd_ptr, ub_pd0, ub_pd1, ub_pd2, ub_pd3 ⟩ := pa_mem
+  have ⟨ imm, hd4_eq, hd8_eq ⟩ : ∃ imm : BitVec 12,
+      Transpiler.utof (Transpiler.sign_extend_16 imm) = air.core.imm row 0 ∧
+      Transpiler.sign_of imm = air.core.imm_sign row 0 := by
+    obtain ⟨ _, imm, rd, rs1, eq_instr, _ ⟩ | ⟨ _, imm, rs1, eq_instr ⟩ :=
+      Transpiler.transpiler_opcode_565 h_transpile (by grind)
+    all_goals
+      subst instruction; dsimp [Transpiler.transpile_op] at h_transpile
+      rw [if_pos (by grind)] at h_transpile
+      simp [-Vector.mk_eq] at h_transpile
+      subst data; simp at hd4 hd8
+      exact ⟨ imm, hd4, hd8 ⟩
+  replace hd4 := hd4_eq
+  replace hd8 := hd8_eq
+  clear instruction data h_transpile hd0 hd1 hd2 hd3 hd5 hd6 hd7 hd4_eq hd8_eq
+  obtain ⟨ ub_rs1_ptr, ub_rs10, ub_rs11, ub_rs12, ub_rs13, rest_mem ⟩ := pa_mem; clear rest_mem
   obtain ⟨ ub_rd1, ub_rd2, ub_tpc1, ub_tpc0, rest ⟩ := pa_range; clear rest
   obtain ⟨ ub_pc, al_pc, ub_ts, ub_npc, al_npc, ub_nts ⟩ := axioms
   obtain ⟨ ci, b_imm_sign, b_to_lsb, b_carry, b_carry', rest ⟩ := constraints; clear rest

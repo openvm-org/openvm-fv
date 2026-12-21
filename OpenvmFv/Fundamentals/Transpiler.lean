@@ -184,13 +184,9 @@ namespace Transpiler
             then .some (multiplicity, #v[pc, 533, ind rs2, ind rs1, utof (sign_extend_16 imm), 1, 2, 1, sign_of imm])
             else .none
       | .JAL (imm, rd) =>
-        .some (if rd == regidx.Regidx 0
-        then (multiplicity, #v[pc, 1, 0, 0, 0, 0, 0, 0, 0])
-        else (multiplicity, #v[pc, 560, ind rd, 0, itof imm, 1, 0, 1, 0]))
+        .some (multiplicity, #v[pc, 560, ind rd, 0, itof imm, 1, 0, if rd == regidx.Regidx 0 then 0 else 1, 0])
       | .JALR (imm, rd, rs1) =>
-        .some (if rd == regidx.Regidx 0
-        then (multiplicity, #v[pc, 1, 0, 0, 0, 0, 0, 0, 0])
-        else (multiplicity, #v[pc, 565, ind rd, ind rs1, utof (sign_extend_16 imm), 1, 0, 1, sign_of imm]))
+        .some (multiplicity, #v[pc, 565, ind rd, ind rs1, utof (sign_extend_16 imm), 1, 0, if rd == regidx.Regidx 0 then 0 else 1, sign_of imm])
       | _ => .none
     else .none
 
@@ -5211,7 +5207,8 @@ namespace Transpiler
       (h_transpile : transpile_op inst mult pc = .some result)
       (h_opcode: result.2[1] = 560)
     :
-      ∃ imm rd, inst = .JAL (imm, rd) ∧ rd.1 ≠ 0
+      (result.2[7] = 1 ∧ ∃ imm rd, inst = .JAL (imm, rd) ∧ rd.1 ≠ 0) ∨
+      (result.2[7] = 0 ∧ ∃ imm, inst = .JAL (imm, regidx.Regidx 0#5))
     := by
       have h_alignment := pc_aligned_of_some h_transpile
       have h_bound := pc_bound_of_some h_transpile
@@ -5366,10 +5363,26 @@ namespace Transpiler
         unfold transpile_op at h_transpile
         rewrite [if_pos (by constructor <;> [ exact h_alignment; exact h_bound ])] at h_transpile
         dsimp at h_transpile
-        split_ifs at h_transpile with h_if
-        . symm at h_transpile; simp_all
-        . have h_rd := non_phantom_rd h_if
-          simp_all
+        by_cases h_rd : (rd == regidx.Regidx 0#5) = true
+        . right
+          simp [h_rd] at h_transpile
+          simp [←h_transpile]
+          use imm
+          convert h_op_data
+          obtain ⟨⟨rd_fin: Fin 32⟩⟩ := rd
+          fin_cases rd_fin
+          . rfl
+          all_goals {
+            clear *-h_rd
+            exfalso
+            reduce at h_rd
+            contradiction
+          }
+        . left
+          have h_nrd := non_phantom_rd h_rd
+          simp [h_rd] at h_transpile
+          simp [←h_transpile]
+          exact ⟨imm, rd, h_op_data, h_nrd⟩
       . obtain ⟨ ⟨ imm, rd, rs1 ⟩, h_op_data ⟩ := h_type -- JALR
         all_goals {
           exfalso
@@ -5575,7 +5588,8 @@ namespace Transpiler
       (h_transpile : transpile_op inst mult pc = .some result)
       (h_opcode: result.2[1] = 565)
     :
-      ∃ imm rd rs1, inst = .JALR (imm, rd, rs1) ∧ rd.1 ≠ 0
+      (result.2[7] = 1 ∧ ∃ imm rd rs1, inst = .JALR (imm, rd, rs1) ∧ rd.1 ≠ 0) ∨
+      (result.2[7] = 0 ∧ ∃ imm rs1, inst = .JALR (imm, regidx.Regidx 0#5, rs1))
     := by
       have h_alignment := pc_aligned_of_some h_transpile
       have h_bound := pc_bound_of_some h_transpile
@@ -5741,10 +5755,26 @@ namespace Transpiler
         unfold transpile_op at h_transpile
         rewrite [if_pos (by constructor <;> [ exact h_alignment; exact h_bound ])] at h_transpile
         dsimp at h_transpile
-        split_ifs at h_transpile with h_if
-        . symm at h_transpile; simp_all
-        . have h_rd := non_phantom_rd h_if
-          simp_all
+        by_cases h_rd : (rd == regidx.Regidx 0#5) = true
+        . right
+          simp [h_rd] at h_transpile
+          simp [←h_transpile]
+          use imm, rs1
+          convert h_op_data
+          obtain ⟨⟨rd_fin: Fin 32⟩⟩ := rd
+          fin_cases rd_fin
+          . rfl
+          all_goals {
+            clear *-h_rd
+            exfalso
+            reduce at h_rd
+            contradiction
+          }
+        . left
+          have h_nrd := non_phantom_rd h_rd
+          simp [h_rd] at h_transpile
+          simp [←h_transpile]
+          exact ⟨imm, rd, ⟨rs1, h_op_data⟩, h_nrd⟩
 
     set_option maxHeartbeats 0 in
     lemma transpiler_opcode_576

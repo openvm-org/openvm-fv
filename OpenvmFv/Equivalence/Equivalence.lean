@@ -785,19 +785,18 @@ namespace RV32IM.Equivalence
     := by
       obtain ⟨ h_priv, h_mprv, h_pma_regions, h_pma_base, h_pma_size, h_pma_readable, h_pma_writable, h_pma_misaligned, h_htif, h_misa, h_mseccfg ⟩ := risc_v_assumptions
 
-      have h_nzd := rd_neq_0 air row h_row h_constraints h_is_valid h_bus_wellformedness
-      simp [get_instruction_fields_row] at h_nzd
+      have h_rd_props := jalr_nw_rd_properties air row h_row h_is_valid h_constraints h_bus_wellformedness
+      have eff_nz := chip_bus_effect_rdnz (state := state) air row h_row h_constraints h_is_valid h_bus_wellformedness h_bus
+      have eff_z := chip_bus_effect_rdz (state := state) air row h_row h_constraints h_is_valid h_bus_wellformedness h_bus
 
       obtain ⟨ h_spec_rd, h_spec_npc ⟩ := JalR.ValidRows.spec_jalr ExtF air row h_row h_constraints h_bus_axioms h_bus_wellformedness (by simp [h_is_valid])
-      -- Apply the bus equivalence
-      rw [chip_bus_effect air row h_row h_constraints h_is_valid h_bus_wellformedness h_bus]
       -- Get the hypotheses
       have := chip_bus_hypotheses (state := state) air row h_row h_constraints h_is_valid h_bus_wellformedness
       rw [this] at h_bus; clear this
-      obtain ⟨ h_pc, h_rs1, h_rd ⟩ := h_bus
+      obtain ⟨ h_pc, h_rs1, _h_rd ⟩ := h_bus
       extract_lets rd_ptr rs1_ptr imm rd rs1 imm instr
       subst rd_ptr rs1_ptr imm rd rs1 imm instr
-      simp at h_rs1 h_rd h_spec_rd h_spec_npc
+      simp at h_rs1 h_spec_rd h_spec_npc
       -- Get the axioms
       simp [h_is_valid, VmAirWrapper_Rv32BranchAdapterAir_BranchEqualCoreAir_4_constraint_and_interaction_simplification, and_assoc] at h_bus_axioms
       obtain ⟨ ub_pc, al_pc, ub_ts, ub_tpc, al_tpc, ub_nts ⟩ := h_bus_axioms
@@ -818,13 +817,21 @@ namespace RV32IM.Equivalence
       simp [Sail.BitVec.update]
       rw [if_neg]
       . rw [writeReg_read_diff h_misa (h_neq := by simp)]
-        simp
-        rw [wX_write_xreg_non_zero_equiv (rd := ⟨ (Transpiler.wrap_to_regidx (air.adapter.rd_ptr row 0)).val, by simp [Transpiler.wrap_to_regidx] at h_nzd ⊢; omega ⟩) (h_rd := by simp)]
-        simp [write_xreg, Sail.writeReg, PreSail.writeReg, write_reg_state, cast]
-        rw [ExtDHashMap.insert_comm (h_neq := by have := @reg_of_fin_neq_nextPC; grind)]
-        congr
-        . simp [h_spec_rd]
-        . simp [h_spec_npc]
+        simp [h_is_valid]
+        obtain ⟨ h_nw, h_nzd, _ ⟩ | ⟨ h_nw, h_rd_z ⟩ := h_rd_props
+        . specialize eff_nz h_nw
+          simp [h_is_valid] at eff_nz
+          rw [eff_nz]
+          rw [wX_write_xreg_non_zero_equiv (rd := ⟨ (Transpiler.wrap_to_regidx (air.adapter.rd_ptr row 0)).val, by simp [Transpiler.wrap_to_regidx] at h_nzd ⊢; omega ⟩) (h_rd := by simp)]
+          simp [write_xreg, Sail.writeReg, PreSail.writeReg, write_reg_state, cast]
+          rw [ExtDHashMap.insert_comm (h_neq := by have := @reg_of_fin_neq_nextPC; grind)]
+          congr
+          . simp [h_spec_rd]
+          . simp [h_spec_npc]
+        . specialize eff_z h_nw
+          simp [h_is_valid] at eff_z
+          rw [eff_z]
+          simp [h_rd_z, Transpiler.wrap_to_regidx, write_reg_state, LeanRV32D.Functions.wX_bits, LeanRV32D.Functions.wX, h_spec_npc]
       . simp [h_spec_npc] at al_tpc
         obtain ⟨ x, eq_x ⟩ : ∃ x, x = U32.toNat #v[BitVec.ofNat 8 (air.core.rs1_data_0 row 0).val, BitVec.ofNat 8 (air.core.rs1_data_1 row 0).val, BitVec.ofNat 8 (air.core.rs1_data_2 row 0).val, BitVec.ofNat 8 (air.core.rs1_data_3 row 0).val] +
                                       (BitVec.signExtend 32 (BitVec.ofNat 12 (air.core.imm row 0).val)).toNat := by simp
@@ -898,22 +905,21 @@ namespace RV32IM.Equivalence
       have ex_reg_misa : state.regs.get? Register.misa = .some misa
         := by simp [RISC_V_assumptions] at risc_v_assumptions; grind
 
-      have h_nzd := rd_neq_0 air row h_row h_constraints h_is_valid h_bus_wellformedness
-      simp [get_instruction_fields_row] at h_nzd
+      have h_rd_props := jal_rd_properties air row h_row h_is_valid h_opcode h_bus_wellformedness
+      simp [get_instruction_fields_row] at h_rd_props
+      have eff_nz := chip_bus_effect_rdnz (state := state) air row h_row h_constraints h_is_valid h_bus_wellformedness h_bus
+      have eff_z := chip_bus_effect_rdz (state := state) air row h_row h_constraints h_is_valid h_bus_wellformedness h_bus
 
       have h_spec := JalLui.ValidRows.spec_jal ExtF air row h_row h_constraints h_bus_axioms h_bus_wellformedness (by simp [h_is_valid])
       simp [h_opcode] at h_spec
       obtain ⟨ h_spec_rd, h_spec_pc ⟩ := h_spec
 
-      -- Apply the bus equivalence
-      rw [chip_bus_effect air row h_row h_constraints h_is_valid h_bus_wellformedness h_bus]
       -- Get the hypotheses
       have := chip_bus_hypotheses (state := state) air row h_row h_constraints h_is_valid h_bus_wellformedness
       rw [this] at h_bus; clear this
-      obtain ⟨ h_pc, h_rd ⟩ := h_bus
+      obtain ⟨ h_pc, _h_rd ⟩ := h_bus
       extract_lets rd_ptr imm rd imm instr
       subst rd_ptr imm rd imm instr
-      simp at h_rd h_spec_rd h_spec_pc
       -- Get the axioms
       simp [h_is_valid, VmAirWrapper_Rv32BranchAdapterAir_BranchEqualCoreAir_4_constraint_and_interaction_simplification, and_assoc] at h_bus_axioms
       obtain ⟨ ub_pc, al_pc, ub_ts, ub_tpc, al_tpc, ub_nts ⟩ := h_bus_axioms
@@ -929,13 +935,21 @@ namespace RV32IM.Equivalence
       . rw [writeReg_read_diff ex_reg_misa (h_neq := by simp)]
         simp
         rw [if_neg]
-        . simp
-          rw [wX_write_xreg_non_zero_equiv (rd := ⟨ (Transpiler.wrap_to_regidx (air.adapter.inner.rd_ptr row 0)).val, by simp [Transpiler.wrap_to_regidx] at h_nzd ⊢; omega ⟩) (h_rd := by simp)]
-          simp [write_xreg, Sail.writeReg, PreSail.writeReg, write_reg_state, cast]
-          rw [ExtDHashMap.insert_comm (h_neq := by have := @reg_of_fin_neq_nextPC; grind)]
-          congr 3
-          . rw [h_spec_rd]
-          . rw [h_spec_pc]
+        . simp [h_is_valid]
+          obtain ⟨ h_nw, h_nzd, _ ⟩ | ⟨ h_nw, h_rd_z ⟩ := h_rd_props
+          . specialize eff_nz h_nw
+            simp [h_is_valid] at eff_nz
+            rw [eff_nz]
+            rw [wX_write_xreg_non_zero_equiv (rd := ⟨ (Transpiler.wrap_to_regidx (air.adapter.inner.rd_ptr row 0)).val, by simp [Transpiler.wrap_to_regidx] at h_nzd ⊢; omega ⟩) (h_rd := by simp)]
+            simp [write_xreg, Sail.writeReg, PreSail.writeReg, write_reg_state, cast]
+            rw [ExtDHashMap.insert_comm (h_neq := by have := @reg_of_fin_neq_nextPC; grind)]
+            congr 3
+            . rw [h_spec_rd]
+            . rw [h_spec_pc]
+          . specialize eff_z h_nw
+            simp [h_is_valid] at eff_z
+            rw [eff_z]
+            simp [h_rd_z, Transpiler.wrap_to_regidx, write_reg_state, LeanRV32D.Functions.wX_bits, LeanRV32D.Functions.wX, h_spec_pc]
         . rw [← h_spec_pc]
           simp [BitVec.ofBool, BitVec.getElem_eq_testBit_toNat]
           rw [Nat.mod_eq_of_lt (by omega)]
@@ -955,7 +969,9 @@ namespace RV32IM.Equivalence
       execute_instruction instr state =
       (bus_effect (_executionBus_row air row) (_memoryBus_row air row) state).2
     := by
-      have h_nzd := rd_neq_0 air row h_row h_constraints h_is_valid h_bus_wellformedness
+      have h_nw1 : air.adapter.needs_write row 0 = 1 :=
+        JalLui.ValidRows.needs_write_eq_1_of_lui ExtF air row h_row h_constraints h_bus_wellformedness h_is_valid h_opcode
+      have h_nzd := lui_rd_neq_0 air row h_row h_is_valid h_opcode h_bus_wellformedness
       simp [get_instruction_fields_row] at h_nzd
 
       have spec := JalLui.ValidRows.spec_lui ExtF air row h_row h_constraints h_bus_axioms h_bus_wellformedness (by simp [h_is_valid])
@@ -963,14 +979,13 @@ namespace RV32IM.Equivalence
       obtain ⟨ h_spec_rd, h_spec_pc ⟩ := spec
 
       -- Apply the bus equivalence
-      rw [chip_bus_effect air row h_row h_constraints h_is_valid h_bus_wellformedness h_bus]
+      rw [chip_bus_effect_rdnz air row h_row h_constraints h_is_valid h_bus_wellformedness h_bus h_nw1]
       -- Get the hypotheses
       have := chip_bus_hypotheses (state := state) air row h_row h_constraints h_is_valid h_bus_wellformedness
       rw [this] at h_bus; clear this
-      obtain ⟨ h_pc, h_rd ⟩ := h_bus
+      obtain ⟨ h_pc, _h_rd ⟩ := h_bus
       extract_lets rd_ptr imm rd imm instr
       subst rd_ptr imm rd imm instr
-      simp at h_rd h_spec_rd h_spec_pc
       -- Get the axioms
       simp [h_is_valid, VmAirWrapper_Rv32BranchAdapterAir_BranchEqualCoreAir_4_constraint_and_interaction_simplification, and_assoc] at h_bus_axioms
       obtain ⟨ ub_pc, al_pc, ub_ts, ub_tpc, al_tpc, ub_nts ⟩ := h_bus_axioms

@@ -731,12 +731,12 @@ namespace Consistency
             obtain ⟨ row, h_row, h_valid, h_eq_a, h_eq_b ⟩ := h_in
             simp [← h_eq_a, ← h_eq_b, μ]
             specialize h_bus_axioms row (by omega)
-            obtain ⟨ h_ex, h_mem, rest ⟩ := h_bus_axioms; clear rest
-            have h_nw_eq := JalLui.ValidRows.needs_write_eq_is_valid ExtF air row (by omega) (h_constraints row (by omega)) (h_bus_wellformedness row (by omega))
+            obtain ⟨ h_ex, h_mem, rest ⟩ := h_bus_axioms; clear h_mem rest
             simp [
               VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification,
+              h_valid,
               show ((2013265920 : FBB) = -1) by decide
-            ] at h_mem
+            ] at h_ex
             omega
 
           memory_bus_entries :=
@@ -835,10 +835,14 @@ namespace Consistency
                   .some (
                     [
                       ( [1, air.adapter.rs1_ptr row 0, air.core.rs1_data_0 row 0, air.core.rs1_data_1 row 0, air.core.rs1_data_2 row 0, air.core.rs1_data_3 row 0, air.adapter.rs1_aux_cols.base.prev_timestamp row 0],
-                        [1, air.adapter.rs1_ptr row 0, air.core.rs1_data_0 row 0, air.core.rs1_data_1 row 0, air.core.rs1_data_2 row 0, air.core.rs1_data_3 row 0, air.adapter.from_state.timestamp row 0] ),
-                      ( [1, air.adapter.rd_ptr row 0, air.adapter.rd_aux_cols.prev_data_0 row 0, air.adapter.rd_aux_cols.prev_data_1 row 0, air.adapter.rd_aux_cols.prev_data_2 row 0, air.adapter.rd_aux_cols.prev_data_3 row 0, air.adapter.rd_aux_cols.base.prev_timestamp row 0],
-                        [1, air.adapter.rd_ptr row 0, air.core.rd_data row 0 (air.adapter.from_state.pc row 0) 0, air.core.rd_data row 0 (air.adapter.from_state.pc row 0) 1, air.core.rd_data row 0 (air.adapter.from_state.pc row 0) 2, air.core.rd_data row 0 (air.adapter.from_state.pc row 0) 3, air.adapter.from_state.timestamp row 0 + 1] )
-                    ]
+                        [1, air.adapter.rs1_ptr row 0, air.core.rs1_data_0 row 0, air.core.rs1_data_1 row 0, air.core.rs1_data_2 row 0, air.core.rs1_data_3 row 0, air.adapter.from_state.timestamp row 0] )
+                    ] ++
+                    (if air.adapter.needs_write row 0 = 1 then
+                      [(
+                        [1, air.adapter.rd_ptr row 0, air.adapter.rd_aux_cols.prev_data_0 row 0, air.adapter.rd_aux_cols.prev_data_1 row 0, air.adapter.rd_aux_cols.prev_data_2 row 0, air.adapter.rd_aux_cols.prev_data_3 row 0, air.adapter.rd_aux_cols.base.prev_timestamp row 0],
+                        [1, air.adapter.rd_ptr row 0, air.core.rd_data row 0 (air.adapter.from_state.pc row 0) 0, air.core.rd_data row 0 (air.adapter.from_state.pc row 0) 1, air.core.rd_data row 0 (air.adapter.from_state.pc row 0) 2, air.core.rd_data row 0 (air.adapter.from_state.pc row 0) 3, air.adapter.from_state.timestamp row 0 + 1]
+                      )] else []
+                    )
                   )
                 else
                   .none)
@@ -859,25 +863,25 @@ namespace Consistency
             specialize h_constraints row (by omega)
             specialize h_bus_axioms row (by omega)
             specialize h_bus_wellformedness row (by omega)
-            have h_nw_eq := JalR.ValidRows.needs_write_eq_is_valid ExtF air row (by omega) h_constraints h_bus_wellformedness
             rw [allHold_simplified_of_allHold] at h_constraints
             obtain ⟨ ci, h_constraints ⟩ := h_constraints; clear ci
             simp [
               VmAirWrapper_Rv32JalrAdapterAir_Rv32JalrCoreAir_constraint_and_interaction_simplification,
-              h_nw_eq,
               h_valid,
               show ((2013265920 : FBB) = -1) by decide,
               and_assoc
             ] at h_constraints h_bus_wellformedness h_bus_axioms
-            obtain h_eq | h_eq := h_in_row <;> simp [h_eq, μ] at h_constraints h_bus_axioms h_bus_wellformedness ⊢
-            . apply BabyBear.lt_via_diff_and_range_check
+            obtain h_eq | ⟨ h_nw1, h_eq ⟩ := h_in_row
+            . simp [h_eq, μ] at h_constraints h_bus_axioms h_bus_wellformedness ⊢
+              apply BabyBear.lt_via_diff_and_range_check
                       (c := air.adapter.rs1_aux_cols.base.timestamp_lt_aux.lower_decomp_0 row 0)
                       (d := air.adapter.rs1_aux_cols.base.timestamp_lt_aux.lower_decomp_1 row 0)
                       (h_c := by clear *- h_bus_wellformedness; grind)
                       (h_d := by clear *- h_bus_wellformedness; grind)
                       (h_diff := by clear *- h_constraints; grind)
               . clear *- h_bus_axioms; omega
-            . apply BabyBear.lt_via_diff_and_range_check
+            . simp [h_eq, h_nw1, μ] at h_constraints h_bus_axioms h_bus_wellformedness ⊢
+              apply BabyBear.lt_via_diff_and_range_check
                       (c := air.adapter.rd_aux_cols.base.timestamp_lt_aux.lower_decomp_0 row 0)
                       (d := air.adapter.rd_aux_cols.base.timestamp_lt_aux.lower_decomp_1 row 0)
                       (h_c := by clear *- h_bus_wellformedness; grind)

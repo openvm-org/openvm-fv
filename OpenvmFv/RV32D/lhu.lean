@@ -46,10 +46,10 @@ namespace PureSpec
   : Prop :=
     state.regs.get? Register.PC = .some i.PC ∧
     LeanRV32D.Functions.rX_bits (regidx.Regidx i.r1) state = EStateM.Result.ok i.r1_val state ∧
-    state.mem[i.r1_val.toNat + (BitVec.signExtend 32 i.imm).toNat]? = .some i.data0 ∧
-    state.mem[(i.r1_val.toNat + (BitVec.signExtend 32 i.imm).toNat) + 1]? = .some i.data1 ∧
-    i.r1_val.toNat + (BitVec.signExtend 32 i.imm).toNat < OpenVM_address_space_size ∧
-    (2 : ℤ) ∣ i.r1_val.toNat + (BitVec.signExtend 32 i.imm).toNat
+    state.mem[(i.r1_val + BitVec.signExtend 32 i.imm).toNat]? = .some i.data0 ∧
+    state.mem[(i.r1_val + BitVec.signExtend 32 i.imm).toNat + 1]? = .some i.data1 ∧
+    (i.r1_val + BitVec.signExtend 32 i.imm).toNat < OpenVM_address_space_size ∧
+    (2 : ℤ) ∣ (i.r1_val + BitVec.signExtend 32 i.imm).toNat
 
   set_option maxHeartbeats 0 in
   lemma execute_LOADHU_pure_equiv
@@ -91,8 +91,8 @@ namespace PureSpec
     have h_r1_val := rX_bits_write_other_reg_state (val := input.PC + 4#32) h_opcode_assumptions.2.1 reg_of_fin_neq_nextPC
 
     obtain ⟨ h_priv, h_mprv, h_pma_regions, h_pma_base, h_pma_size, h_pma_readable, h_pma_writable, h_pma_misaligned, h_htif, h_misa, h_mseccfg ⟩ := next_gma
-    have := arithmetic_helper (a := input.r1_val.toNat) (b := (BitVec.signExtend 32 input.imm).toNat) (by grind)
-
+    generalize h_addr : input.r1_val + BitVec.signExtend 32 input.imm = addr at h_opcode_assumptions
+    have h_addr_mod : addr.toNat % 17179869184 = addr.toNat ∧ (addr.toNat + 4) % 18446744073709551616 = addr.toNat + 4 ∧ (addr.toNat + 2) % 18446744073709551616 = addr.toNat + 2 ∧ (addr.toNat + 1) % 18446744073709551616 = addr.toNat + 1 := by omega
     simp [LeanRV32D.Functions.execute_LOAD, LeanRV32D.Functions.vmem_read, EStateM.map, *]
     simp [LeanRV32D.Functions.vmem_read_addr, ExceptT.run, *]
     rw [if_pos (by omega)]; simp [*]
