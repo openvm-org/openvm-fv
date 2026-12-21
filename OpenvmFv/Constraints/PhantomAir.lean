@@ -22,23 +22,23 @@ namespace PhantomAir.constraints
 
       -- constraints and constraints_of_extraction
 
-      -- @[PhantomAir_constraint_and_interaction_simplification]
-      -- def constraint_0 (air : Valid_PhantomAir F ExtF) (row : ℕ) : Prop :=
-      --   sorry
-      --
-      -- @[PhantomAir_air_simplification]
-      -- lemma constraint_0_of_extraction
-      --     (air : Valid_PhantomAir F ExtF) (row : ℕ)
-      -- : PhantomAir.extraction.constraint_0 air row ↔ constraint_0 air row := by
-      -- apply Iff.intro
-      -- . intro h
-      --   simp [openvm_encapsulation, VmAirWrapper_Rv32BaseAluAdapterAir_ShiftCoreAir_4_8_constraint_and_interaction_simplification] at h
-      --   simp only [VmAirWrapper_Rv32BaseAluAdapterAir_ShiftCoreAir_4_8_constraint_and_interaction_simplification]
-      --   exact h
-      -- . intro h
-      --   simp [openvm_encapsulation, VmAirWrapper_Rv32BaseAluAdapterAir_ShiftCoreAir_4_8_constraint_and_interaction_simplification]
-      --   simp only [VmAirWrapper_Rv32BaseAluAdapterAir_ShiftCoreAir_4_8_constraint_and_interaction_simplification] at h
-      --   exact h
+      @[PhantomAir_constraint_and_interaction_simplification]
+      def constraint_0 (air : Valid_PhantomAir F ExtF) (row : ℕ) : Prop :=
+        air.is_valid row 0 = 0 ∨ air.is_valid row 0 = 1
+
+      @[PhantomAir_air_simplification]
+      lemma constraint_0_of_extraction
+          (air : Valid_PhantomAir F ExtF) (row : ℕ)
+      : PhantomAir.extraction.constraint_0 air row ↔ constraint_0 air row := by
+        apply Iff.intro
+        . intro h
+          simp [openvm_encapsulation, PhantomAir_constraint_and_interaction_simplification, sub_eq_zero] at h
+          simp only [PhantomAir_constraint_and_interaction_simplification]
+          exact h
+        . intro h
+          simp [openvm_encapsulation, PhantomAir_constraint_and_interaction_simplification, sub_eq_zero]
+          simp only [PhantomAir_constraint_and_interaction_simplification] at h
+          exact h
 
       -- @[PhantomAir_constraint_and_interaction_simplification]
       -- def constraint_1 (air : Valid_PhantomAir F ExtF) (row : ℕ) : Prop :=
@@ -179,11 +179,11 @@ namespace PhantomAir.constraints
     @[simp]
     def extracted_row_constraint_list
       [Field ExtF]
-      (_air : Valid_PhantomAir FBB ExtF)
-      (_row : ℕ)
+      (air : Valid_PhantomAir FBB ExtF)
+      (row : ℕ)
     : List Prop :=
       [
-    --     PhantomAir.extraction.constraint_0 air row,
+        PhantomAir.extraction.constraint_0 air row,
     --     PhantomAir.extraction.constraint_1 air row,
     --     PhantomAir.extraction.constraint_2 air row,
     --     PhantomAir.extraction.constraint_3 air row,
@@ -203,11 +203,11 @@ namespace PhantomAir.constraints
     @[simp]
     def row_constraint_list
       [Field ExtF]
-      (_air : Valid_PhantomAir FBB ExtF)
-      (_row : ℕ)
+      (air : Valid_PhantomAir FBB ExtF)
+      (row : ℕ)
     : List Prop :=
       [
-    --     constraint_0 air row,
+        constraint_0 air row,
     --     constraint_1 air row,
     --     constraint_2 air row,
     --     constraint_3 air row,

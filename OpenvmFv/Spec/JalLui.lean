@@ -256,13 +256,16 @@ theorem spec_jal
            hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8 ⟩ := pa_read
   have h_alignment := Transpiler.pc_aligned_of_some h_transpile
   have h_bound := Transpiler.pc_bound_of_some h_transpile
-  obtain ⟨ imm, rd, eq_instr, nz_rd ⟩ := Transpiler.transpiler_opcode_560 h_transpile (by grind)
-  subst instruction; dsimp [Transpiler.transpile_op] at h_transpile
-  rw [if_pos (by grind)] at h_transpile
-  split_ifs at h_transpile with z_rd
-  all_goals
-    simp [-Vector.mk_eq] at h_transpile
-    subst data; simp at *
+  have ⟨ imm, hd4_imm ⟩ : ∃ imm : BitVec 21, air.core.imm row 0 = Transpiler.itof imm := by
+    obtain ⟨ _, imm, rd, eq_instr, _ ⟩ | ⟨ _, imm, eq_instr ⟩ := Transpiler.transpiler_opcode_560 h_transpile (by grind)
+    all_goals
+      subst instruction; dsimp [Transpiler.transpile_op] at h_transpile
+      rw [if_pos (by grind)] at h_transpile
+      simp [-Vector.mk_eq] at h_transpile
+      subst data; simp at hd4
+      exact ⟨ imm, hd4.symm ⟩
+  replace hd4 := hd4_imm.symm
+  clear instruction data h_transpile hd0 hd1 hd2 hd3 hd5 hd6 hd7 hd8 hd4_imm
   obtain ⟨ ci, bool_lui, bool_jal, lui_rd0, lui_imm, jal_imm, bool_nw, ts ⟩ := constraints
   clear ci ts
   obtain ⟨ h_jal, h_lui ⟩ : air.core.is_jal row 0 = 1 ∧ air.core.is_lui row 0 = 0
@@ -348,49 +351,42 @@ theorem spec_jal
 include
   row_in_range
   constraints
-  propertiesToAssume
 in
-lemma needs_write_eq_is_valid
+lemma needs_write_of_is_valid_zero
+  (h_inv : air.core.is_valid row 0 = 0)
 :
-  air.adapter.needs_write row 0 = air.core.is_valid row 0
+  air.adapter.needs_write row 0 = 0
 := by
-  obtain ⟨ pa_exec, pa_mem, pa_range, pa_read, pa_bit ⟩ := propertiesToAssume
   rw [allHold_simplified_of_allHold] at constraints
   simp [VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification] at constraints
-  obtain ⟨ c0, c1, c2, c3, c4, c5, c6, c7, c8, c9 ⟩ := constraints
-  obtain row_valid | row_valid := c3
-  . simp_all
-  . clear pa_mem pa_range
-    simp [row_valid, VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification]
-      at pa_exec pa_read pa_bit
-    simp [Interaction.ProgramBusEntry.operand_properties] at pa_read
-    obtain ⟨ instruction, data, h_transpile,
-             hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8 ⟩ := pa_read
-    have h_alignment := Transpiler.pc_aligned_of_some h_transpile
-    have h_bound := Transpiler.pc_bound_of_some h_transpile
-    obtain is_lui | is_lui := c1
-    . have h_jal : air.core.is_jal row 0 = 1
-        := by simp [← Rv32JalLuiCoreAir_4.is_valid_def] at row_valid; grind
-      simp_all [← Rv32JalLuiCoreAir_4.expected_opcode_def]
-      obtain ⟨ imm, rd, eq_instr, nz_rd ⟩ := Transpiler.transpiler_opcode_560 h_transpile (by grind)
-      subst instruction; dsimp [Transpiler.transpile_op] at h_transpile
-      rw [if_pos (by grind)] at h_transpile
-      split_ifs at h_transpile with z_rd
-      all_goals
-        simp [-Vector.mk_eq] at h_transpile
-        subst data; simp at *
-      simp_all
-    . have h_jal : air.core.is_jal row 0 = 0
-        := by simp [← Rv32JalLuiCoreAir_4.is_valid_def] at row_valid; grind
-      simp_all [← Rv32JalLuiCoreAir_4.expected_opcode_def]
-      obtain ⟨ imm, rd, eq_instr, nz_rd ⟩ := Transpiler.transpiler_opcode_561 h_transpile (by grind)
-      subst instruction; dsimp [Transpiler.transpile_op] at h_transpile
-      rw [if_pos (by grind)] at h_transpile
-      split_ifs at h_transpile with z_rd
-      all_goals
-        simp [-Vector.mk_eq] at h_transpile
-        subst data; simp at *
-      simp_all
+  grind
+
+include
+  row_in_range
+  constraints
+  propertiesToAssume
+in
+lemma needs_write_eq_1_of_lui
+  (h_val : air.core.is_valid row 0 = 1)
+  (h_lui : air.core.expected_opcode row 0 = 561)
+:
+  air.adapter.needs_write row 0 = 1
+:= by
+  obtain ⟨ pa_exec, pa_mem, pa_range, pa_read, pa_bit ⟩ := propertiesToAssume
+  clear pa_exec pa_mem pa_range pa_bit
+  simp [h_val, VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification,
+        Interaction.ProgramBusEntry.operand_properties] at pa_read
+  obtain ⟨ instruction, data, h_transpile, hd0, hd1, hd2, hd3, hd4, hd5, hd6, hd7, hd8 ⟩ := pa_read
+  have h_alignment := Transpiler.pc_aligned_of_some h_transpile
+  have h_bound := Transpiler.pc_bound_of_some h_transpile
+  obtain ⟨ imm, rd, eq_instr, nz_rd ⟩ := Transpiler.transpiler_opcode_561 h_transpile (by grind)
+  subst instruction; dsimp [Transpiler.transpile_op] at h_transpile
+  rw [if_pos (by grind)] at h_transpile
+  split_ifs at h_transpile with z_rd
+  all_goals
+    simp [-Vector.mk_eq] at h_transpile
+    subst data; simp at *
+  simp_all
 
 end General
 

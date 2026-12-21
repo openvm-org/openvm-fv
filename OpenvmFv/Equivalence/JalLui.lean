@@ -10,6 +10,7 @@ namespace Equivalence.JalLui
 
   structure JalLui_instruction_fields where
     is_valid : FBB
+    needs_write : FBB
 
     pc : FBB
     next_pc : FBB
@@ -37,17 +38,17 @@ namespace Equivalence.JalLui
   ]
 
   def JalLui_instruction_fields.memory (row : JalLui_instruction_fields) : List (FBB × List FBB) := [
-    (-row.is_valid, [1, row.rd_ptr, row.prev_rd_data[0], row.prev_rd_data[1], row.prev_rd_data[2], row.prev_rd_data[3], row.prev_rd_timestamp]),
-    ( row.is_valid, [1, row.rd_ptr, row.rd_data[0], row.rd_data[1], row.rd_data[2], row.rd_data[3], row.rd_timestamp])
+    (-row.needs_write, [1, row.rd_ptr, row.prev_rd_data[0], row.prev_rd_data[1], row.prev_rd_data[2], row.prev_rd_data[3], row.prev_rd_timestamp]),
+    ( row.needs_write, [1, row.rd_ptr, row.rd_data[0], row.rd_data[1], row.rd_data[2], row.rd_data[3], row.rd_timestamp])
   ]
 
   def JalLui_instruction_fields.range_checks (row : JalLui_instruction_fields) : List (FBB × List FBB) := [
-    (row.is_valid, [row.range_checked_vals[0], 17]),
-    (row.is_valid, [row.range_checked_vals[1], 12]),
+    (row.needs_write, [row.range_checked_vals[0], 17]),
+    (row.needs_write, [row.range_checked_vals[1], 12]),
   ]
 
   def JalLui_instruction_fields.program (row : JalLui_instruction_fields) : List (FBB × List FBB) := [
-    (row.is_valid, [row.pc, row.opcode, row.rd_ptr, 0, row.imm, 1, 0, row.is_valid, 0])
+    (row.is_valid, [row.pc, row.opcode, row.rd_ptr, 0, row.imm, 1, 0, row.needs_write, 0])
   ]
 
   def JalLui_instruction_fields.bitwise (row : JalLui_instruction_fields) : List (FBB × List FBB) := [
@@ -67,6 +68,7 @@ namespace Equivalence.JalLui
 
   def get_instruction_fields_row [Field ExtF] (air : Valid_VmAirWrapper_jallui FBB ExtF) (row : ℕ) : JalLui_instruction_fields := {
     is_valid := air.core.is_valid row 0
+    needs_write := air.adapter.needs_write row 0
 
     pc := air.adapter.inner.from_state.pc row 0
     next_pc := air.to_pc row 0
@@ -140,7 +142,7 @@ namespace Equivalence.JalLui
   lemma jallui_buses_spec [Field ExtF]
     (air : Valid_VmAirWrapper_jallui FBB ExtF)
     (h_constraints : allHold_allRows air)
-    (h_bus_axioms : ∀ row ≤ air.last_row, VmAirWrapper_jallui.constraints.axiomsPerRow air row)
+    (_h_bus_axioms : ∀ row ≤ air.last_row, VmAirWrapper_jallui.constraints.axiomsPerRow air row)
     (h_bus_wellformedness : ∀ row ≤ air.last_row, VmAirWrapper_jallui.constraints.wf_propertiesToAssumePerRow air row)
   :
     air.buses = bus_from_instruction_fields (get_instruction_fields air)
@@ -161,37 +163,15 @@ namespace Equivalence.JalLui
     unfold VmAirWrapper_jallui.constraints.rangeCheckerBus_row
     unfold VmAirWrapper_jallui.constraints.programBus_row
     unfold VmAirWrapper_jallui.constraints.bitwiseBus_row
-    have h_nw := @JalLui.ValidRows.needs_write_eq_is_valid _ _ air
     funext index
     by_cases h_index: index = ExecutionBus
     . simp [h_index, get_instruction_fields_row, List.flatMap_map]
     by_cases h_index: index = MemoryBus
-    . simp [h_index, get_instruction_fields_row, List.flatMap_map]
-      simp [List.flatMap_def]; congr 1; simp [h_neg_one]
-      intro row ub_row
-      apply h_nw
-      . specialize h_constraints ⟨ row, ub_row ⟩
-        assumption
-      . specialize h_bus_wellformedness row (by omega)
-        assumption
+    . simp [h_index, get_instruction_fields_row, List.flatMap_map, h_neg_one, neg_mul]
     by_cases h_index: index = RangeCheckerBus
     . simp [h_index, get_instruction_fields_row, List.flatMap_map]
-      simp [List.flatMap_def]; congr 1; simp
-      intro row ub_row
-      apply h_nw
-      . specialize h_constraints ⟨ row, ub_row ⟩
-        assumption
-      . specialize h_bus_wellformedness row (by omega)
-        assumption
     by_cases h_index: index = ProgramBus
     . simp [h_index, get_instruction_fields_row, List.flatMap_map]
-      simp [List.flatMap_def]; congr 1; simp
-      intro row ub_row
-      apply h_nw
-      . specialize h_constraints ⟨ row, ub_row ⟩
-        assumption
-      . specialize h_bus_wellformedness row (by omega)
-        assumption
     by_cases h_index: index = BitwiseBus
     . simp [h_index, get_instruction_fields_row, List.flatMap_map, JalLui_instruction_fields.bitwise]
       simp [List.flatMap_def]; congr 1; simp
@@ -204,12 +184,6 @@ namespace Equivalence.JalLui
             ← Rv32JalLuiCoreAir_4.expected_opcode_def] at *
       grind
     . simp [*]
-
-  /-
-     ***
-     *** LUI
-     ***
-  -/
 
   def LuiInput_of_JalLui_instruction_fields (row : JalLui_instruction_fields) : PureSpec.LuiInput := {
     rd := Transpiler.wrap_to_regidx row.rd_ptr
@@ -229,12 +203,6 @@ namespace Equivalence.JalLui
         rd.1.toNat * 4 = row.rd_ptr.toNat ∧
         lui_output.nextPC = row.next_pc.toNat
 
-  /-
-     ***
-     *** JAL
-     ***
-  -/
-
   def JalInput_of_JalLui_instruction_fields (row : JalLui_instruction_fields) : PureSpec.JalInput := {
     rd := Transpiler.wrap_to_regidx row.rd_ptr
     imm := BitVec.ofInt 21 (BabyBear.toInt row.imm)
@@ -243,21 +211,16 @@ namespace Equivalence.JalLui
   }
 
   def JalOutput_matches_JalLui_instruction_fields (row : JalLui_instruction_fields) (jal_output : PureSpec.JalOutput) : Prop :=
+    jal_output.nextPC = .some row.next_pc.toNat ∧
     match jal_output.rd with
       | .none =>
-        row.rd_data = row.prev_rd_data ∧
+        row.needs_write = 0 ∧
         row.rd_ptr = 0
       | .some (rd, rd_val) =>
+        row.needs_write = 1 ∧
         BabyBear.isU32 row.rd_data ∧
         BabyBear.toBV32 row.rd_data = rd_val ∧
-        rd.1.toNat * 4 = row.rd_ptr.toNat ∧
-        jal_output.nextPC = .some row.next_pc.toNat
-
-  /-
-     ***
-     *** Main specification
-     ***
-  -/
+        rd.1.toNat * 4 = row.rd_ptr.toNat
 
   def JalLui_instruction_fields.spec (row : JalLui_instruction_fields) : Prop :=
     row.is_valid = 1 → (
@@ -274,7 +237,102 @@ namespace Equivalence.JalLui
       )
     )
 
-  lemma jallui_rd_properties [Field ExtF]
+  lemma lui_rd_properties [Field ExtF]
+    (air : Valid_VmAirWrapper_jallui FBB ExtF)
+    (row : ℕ)
+    (_row_in_range : row ≤ air.last_row)
+    (h_is_valid : air.core.is_valid row 0 = 1)
+    (h_is_lui : air.core.expected_opcode row 0 = 561)
+    (h_bus_wellformedness : VmAirWrapper_jallui.constraints.wf_propertiesToAssumePerRow air row)
+  :
+    air.adapter.needs_write row 0 = 1 ∧
+    ¬Transpiler.wrap_to_regidx (get_instruction_fields_row air row).rd_ptr = 0 ∧
+    ∃ rd, (get_instruction_fields_row air row).rd_ptr = Transpiler.ind rd
+  := by
+    replace h_bus_wellformedness := transpile_of_bus_wellformedness air row h_is_valid h_bus_wellformedness
+    simp [Transpiler.wrap_to_regidx, get_instruction_fields_row]
+    obtain ⟨instruction, mult, result, h_tr, _h_mult, _hb0, hb1, hb2, _hb3, _hb4, _hb5, _hb6, hb7, _hb8⟩ := h_bus_wellformedness
+    have h_pc_aligned := Transpiler.pc_aligned_of_some h_tr
+    have h_pc_bound := Transpiler.pc_bound_of_some h_tr
+    rw [h_is_lui] at hb1
+    obtain ⟨ imm, rd, h_instruction, h_rd ⟩ := Transpiler.transpiler_opcode_561 h_tr hb1
+    rewrite [h_instruction] at h_tr
+    unfold Transpiler.transpile_op at h_tr
+    rewrite [if_pos (by constructor <;> assumption)] at h_tr
+    dsimp at h_tr
+    split_ifs at h_tr
+    . have := Transpiler.extract_opcode h_tr
+      simp at this
+      exfalso
+      simp [this] at hb1
+    . simp [-Vector.mk_eq] at h_tr
+      obtain ⟨ _, h_vec ⟩ := h_tr
+      subst result
+      simp at hb2 hb7
+      simp [← hb7, ← hb2, Transpiler.ind, regidx_to_fin]
+      rewrite [Nat.mod_eq_of_lt (by omega)]
+      split_ands
+      . by_cases h_contr : rd.1 = 0
+        . simp [h_contr] at h_rd
+        . simp [BitVec.toNat_eq_nat]
+          convert h_contr
+      . use rd
+
+  lemma jal_rd_properties [Field ExtF]
+    (air : Valid_VmAirWrapper_jallui FBB ExtF)
+    (row : ℕ)
+    (_row_in_range : row ≤ air.last_row)
+    (h_is_valid : air.core.is_valid row 0 = 1)
+    (h_is_jal : air.core.expected_opcode row 0 = 560)
+    (h_bus_wellformedness : VmAirWrapper_jallui.constraints.wf_propertiesToAssumePerRow air row)
+  :
+    (air.adapter.needs_write row 0 = 1 ∧
+      ¬Transpiler.wrap_to_regidx (get_instruction_fields_row air row).rd_ptr = 0 ∧
+      ∃ rd, (get_instruction_fields_row air row).rd_ptr = Transpiler.ind rd) ∨
+    (air.adapter.needs_write row 0 = 0 ∧
+      (get_instruction_fields_row air row).rd_ptr = 0)
+  := by
+    replace h_bus_wellformedness := transpile_of_bus_wellformedness air row h_is_valid h_bus_wellformedness
+    simp [Transpiler.wrap_to_regidx, get_instruction_fields_row]
+    obtain ⟨instruction, mult, result, h_tr, _h_mult, _hb0, hb1, hb2, _hb3, _hb4, _hb5, _hb6, hb7, _hb8⟩ := h_bus_wellformedness
+    have h_pc_aligned := Transpiler.pc_aligned_of_some h_tr
+    have h_pc_bound := Transpiler.pc_bound_of_some h_tr
+    rw [h_is_jal] at hb1
+    obtain ⟨ h_nw_res, imm, rd, h_instruction, h_rd ⟩ | ⟨ h_nw_res, imm, h_instruction ⟩ :=
+      Transpiler.transpiler_opcode_560 h_tr hb1
+    . left
+      dsimp at h_nw_res
+      have h_nw : air.adapter.needs_write row 0 = 1 := by rw [← hb7]; exact h_nw_res
+      rewrite [h_instruction] at h_tr
+      unfold Transpiler.transpile_op at h_tr
+      rewrite [if_pos (by constructor <;> assumption)] at h_tr
+      dsimp at h_tr
+      simp [-Vector.mk_eq] at h_tr
+      obtain ⟨ _, h_vec ⟩ := h_tr
+      subst result
+      simp at hb2
+      simp [h_nw, ← hb2, Transpiler.ind, regidx_to_fin]
+      rewrite [Nat.mod_eq_of_lt (by omega)]
+      split_ands
+      . by_cases h_contr : rd.1 = 0
+        . simp [h_contr] at h_rd
+        . simp [BitVec.toNat_eq_nat]
+          convert h_contr
+      . use rd
+    . right
+      dsimp at h_nw_res
+      have h_nw : air.adapter.needs_write row 0 = 0 := by rw [← hb7]; exact h_nw_res
+      rewrite [h_instruction] at h_tr
+      unfold Transpiler.transpile_op at h_tr
+      rewrite [if_pos (by constructor <;> assumption)] at h_tr
+      dsimp at h_tr
+      simp [-Vector.mk_eq] at h_tr
+      obtain ⟨ _, h_vec ⟩ := h_tr
+      subst result
+      simp at hb2
+      simp [h_nw, ← hb2, Transpiler.ind, regidx_to_fin]
+
+  lemma jallui_nw_rd_properties [Field ExtF]
     (air : Valid_VmAirWrapper_jallui FBB ExtF)
     (row : ℕ)
     (row_in_range : row ≤ air.last_row)
@@ -282,61 +340,21 @@ namespace Equivalence.JalLui
     (h_constraints : VmAirWrapper_jallui.constraints.allHold air row row_in_range)
     (h_bus_wellformedness : VmAirWrapper_jallui.constraints.wf_propertiesToAssumePerRow air row)
   :
-    ¬Transpiler.wrap_to_regidx (get_instruction_fields_row air row).rd_ptr = 0 ∧
-    ∃ rd, (get_instruction_fields_row air row).rd_ptr = Transpiler.ind rd
+    (air.adapter.needs_write row 0 = 1 ∧
+      ¬Transpiler.wrap_to_regidx (air.adapter.inner.rd_ptr row 0) = 0 ∧
+      ∃ rd, air.adapter.inner.rd_ptr row 0 = Transpiler.ind rd) ∨
+    (air.adapter.needs_write row 0 = 0 ∧
+      air.adapter.inner.rd_ptr row 0 = 0)
   := by
-    replace h_bus_wellformedness := transpile_of_bus_wellformedness air row h_is_valid h_bus_wellformedness
-    simp [Transpiler.wrap_to_regidx, get_instruction_fields_row]
-    obtain ⟨instruction, mult, result, h_transpile⟩ := h_bus_wellformedness
-    have h_pc_aligned := Transpiler.pc_aligned_of_some h_transpile.1
-    have h_pc_bound := Transpiler.pc_bound_of_some h_transpile.1
-    rw [VmAirWrapper_jallui.constraints.allHold_simplified_of_allHold] at h_constraints
-    simp [VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification] at h_constraints
-    obtain ⟨ c0, c1, c2, c3, c4, c5, c6, c7, c8, c9 ⟩ := h_constraints
-    simp [← Rv32JalLuiCoreAir_4.expected_opcode_def] at h_transpile
-    obtain is_lui | is_lui := c1
-    . simp_all
-      obtain ⟨ imm, rd, h_instruction, h_rd ⟩ := Transpiler.transpiler_opcode_560 h_transpile.1 h_transpile.2.2.2.1
-      rewrite [h_instruction] at h_transpile
-      unfold Transpiler.transpile_op at h_transpile
-      rewrite [if_pos (by constructor <;> assumption)] at h_transpile
-      dsimp at h_transpile
-      split_ifs at h_transpile
-      . have := Transpiler.extract_opcode h_transpile.1
-        simp at this
-        exfalso
-        simp [this] at h_transpile
-      . simp [-Vector.mk_eq] at h_transpile
-        rewrite [←h_transpile.2.2.2.2.1, ←h_transpile.1.2]
-        simp [Transpiler.ind, regidx_to_fin]
-        rewrite [Nat.mod_eq_of_lt (by omega)]
-        split_ands
-        . by_cases h_contr : rd.1 = 0
-          . simp [h_contr] at h_rd
-          . simp [BitVec.toNat_eq_nat]
-            convert h_contr
-        . use rd
-    . simp_all
-      obtain ⟨ imm, rd, h_instruction, h_rd ⟩ := Transpiler.transpiler_opcode_561 h_transpile.1 h_transpile.2.2.2.1
-      rewrite [h_instruction] at h_transpile
-      unfold Transpiler.transpile_op at h_transpile
-      rewrite [if_pos (by constructor <;> assumption)] at h_transpile
-      dsimp at h_transpile
-      split_ifs at h_transpile
-      . have := Transpiler.extract_opcode h_transpile.1
-        simp at this
-        exfalso
-        simp [this] at h_transpile
-      . simp [-Vector.mk_eq] at h_transpile
-        rewrite [←h_transpile.2.2.2.2.1, ←h_transpile.1.2]
-        simp [Transpiler.ind, regidx_to_fin]
-        rewrite [Nat.mod_eq_of_lt (by omega)]
-        split_ands
-        . by_cases h_contr : rd.1 = 0
-          . simp [h_contr] at h_rd
-          . simp [BitVec.toNat_eq_nat]
-            convert h_contr
-        . use rd
+    have h_opcode : air.core.expected_opcode row 0 = 560 ∨ air.core.expected_opcode row 0 = 561 := by
+      simp [Valid_Rv32JalLuiCoreAir_4.expected_opcode]
+      rw [VmAirWrapper_jallui.constraints.allHold_simplified_of_allHold] at h_constraints
+      simp [VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification] at h_constraints
+      omega
+    obtain h_op | h_op := h_opcode
+    . simpa [get_instruction_fields_row] using jal_rd_properties air row row_in_range h_is_valid h_op h_bus_wellformedness
+    . left
+      simpa [get_instruction_fields_row] using lui_rd_properties air row row_in_range h_is_valid h_op h_bus_wellformedness
 
   set_option maxRecDepth 1_000_000 in
   theorem jallui_spec [Field ExtF]
@@ -349,9 +367,6 @@ namespace Equivalence.JalLui
       air.buses = bus_from_instruction_fields instruction_fields_list ∧
       instruction_fields_list.Forall JalLui_instruction_fields.spec
   := by
-    have h_neg_one : (2013265920 : FBB) = (-1 : FBB) := rfl
-
-    have h_interactions := VmAirWrapper_jallui.constraints.constrain_interactions_of_extraction air (h_constraints 0).1
     use get_instruction_fields air
     split_ands
     . exact jallui_buses_spec air h_constraints h_bus_axioms h_bus_wellformedness
@@ -378,6 +393,9 @@ namespace Equivalence.JalLui
               LuiOutput_matches_JalLui_instruction_fields,
               PureSpec.execute_LUI_pure]
 
+        have h_is_valid' : air.core.is_valid row 0 = 1 := by simpa [get_instruction_fields_row] using h_is_valid
+        have h_is_lui' : air.core.expected_opcode row 0 = 561 := by simpa [get_instruction_fields_row] using h_is_lui
+
         have spec :=
           JalLui.ValidRows.spec_lui
             ExtF
@@ -388,7 +406,7 @@ namespace Equivalence.JalLui
             h_bus_axioms
             h_bus_wellformedness
 
-        obtain ⟨ h_rd_nz, ⟨ rd', eq_rd' ⟩⟩ := jallui_rd_properties air row (by omega) h_is_valid h_constraints h_bus_wellformedness
+        obtain ⟨ h_nw, h_rd_nz, ⟨ rd', eq_rd' ⟩⟩ := lui_rd_properties air row (by omega) h_is_valid' h_is_lui' h_bus_wellformedness
         rw [VmAirWrapper_jallui.constraints.allHold_simplified_of_allHold] at h_constraints
         simp_all [get_instruction_fields_row,
                   VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification]
@@ -419,17 +437,13 @@ namespace Equivalence.JalLui
             (by simp [VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification]; assumption)
             h_is_jal
 
-        obtain ⟨ h_rd_nz, ⟨ rd', eq_rd' ⟩⟩ := jallui_rd_properties air row (by omega) h_is_valid h_constraints h_bus_wellformedness
-        simp [get_instruction_fields_row] at h_rd_nz eq_rd'
-        simp [eq_rd'] at h_rd_nz
-
-        have h_nw := @JalLui.ValidRows.needs_write_eq_is_valid _ _ air row (by omega) h_constraints h_bus_wellformedness
+        have h_rd_props := jal_rd_properties air row (by omega) h_is_valid h_is_jal h_bus_wellformedness
+        simp [get_instruction_fields_row] at h_rd_props
 
         simp [h_is_valid, VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification, and_assoc] at h_bus_axioms
         obtain ⟨ ub_pc, al_pc, ub_ts, ub_npc, al_npc, ub_nts ⟩ := h_bus_axioms
         simp [h_is_valid, VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification] at h_bus_wellformedness
-        obtain ⟨ h_mem, h_range, h_prog, h_bit ⟩ := h_bus_wellformedness
-        simp [*] at h_mem h_range h_bit
+        obtain ⟨ _h_mem, _h_range, _h_prog, h_bit ⟩ := h_bus_wellformedness
 
         have hb0 :
           BitVec.ofBool
@@ -447,63 +461,36 @@ namespace Equivalence.JalLui
           rw [← jspec_rd, ← BitVec.toNat_inj, BitVec.getElem_eq_testBit_toNat]
           grind
 
-        simp [*]
-
-        split_ands
-        . rw [← jspec_pc]
-          congr
-        . simp [Transpiler.wrap_to_regidx, Transpiler.ind, regidx_to_fin]
-          rw [mul_comm]; congr
-          apply Nat.mod_eq_of_lt
-          omega
+        obtain ⟨ h_nw, h_rd_nz, ⟨ rd', eq_rd' ⟩ ⟩ | ⟨ h_nw, h_rd_z ⟩ := h_rd_props
+        . simp [eq_rd'] at h_rd_nz
+          simp [hb0, hb1, h_nw, eq_rd', h_rd_nz, jspec_rd] at h_bit ⊢
+          split_ands
+          . omega
+          . omega
+          . omega
+          . omega
+          . rw [← jspec_pc]
+            congr
+          . simp [Transpiler.wrap_to_regidx, Transpiler.ind, regidx_to_fin]
+            rw [mul_comm]; congr
+            apply Nat.mod_eq_of_lt
+            omega
+        . simp [hb0, hb1, h_nw, h_rd_z, Transpiler.wrap_to_regidx, jspec_rd]
 
   section RISC_V_equivalence
 
     open VmAirWrapper_jallui.constraints
 
-    lemma rd_neq_0 [Field ExtF]
+    lemma lui_rd_neq_0 [Field ExtF]
       (air : Valid_VmAirWrapper_jallui FBB ExtF)
       (row : ℕ)
       (h_row : row ≤ air.last_row)
-      (h_constraints : allHold air row h_row)
       (h_is_valid : air.core.is_valid row 0 = 1)
+      (h_is_lui : air.core.expected_opcode row 0 = 561)
       (h_bus_wellformedness : wf_propertiesToAssumePerRow air row)
     :
       ¬(Transpiler.wrap_to_regidx (get_instruction_fields_row air row).rd_ptr = 0)
-    := by
-      have h_transpile := transpile_of_bus_wellformedness air row h_is_valid h_bus_wellformedness
-      obtain ⟨instr, mult, result, h_transpile⟩ := h_transpile
-      have h_opcode : air.core.expected_opcode row 0 = 560 ∨ air.core.expected_opcode row 0 = 561
-      := by
-        simp [Valid_Rv32JalLuiCoreAir_4.expected_opcode]
-        rw [allHold_simplified_of_allHold] at h_constraints
-        simp [VmAirWrapper_Rv32CondRdWriteAdapterAir_Rv32JalLuiCoreAir_constraint_and_interaction_simplification] at h_constraints
-        omega
-
-      obtain h_op | h_op := h_opcode
-
-      . have h_op' := Transpiler.transpiler_opcode_560 h_transpile.1 (by simpa [h_transpile])
-        obtain ⟨ imm, rd, h_instr, h_nrd ⟩ := h_op'
-        subst instr; simp [Transpiler.transpile_op] at h_transpile
-        have h_nrd' : ¬ ((rd == regidx.Regidx 0#5) = true) := by obtain ⟨ rd, prd ⟩ := rd; simp at h_nrd prd; interval_cases rd <;> simp at h_nrd ⊢ <;> rfl
-        rw [if_neg h_nrd'] at h_transpile
-        simp [-Vector.mk_eq, and_assoc] at h_transpile; simp [← h_transpile.2.2.2.1] at h_transpile
-        simp [Transpiler.wrap_to_regidx, get_instruction_fields_row, ← h_transpile.2.2.2.2.1, Transpiler.ind, regidx_to_fin]
-        obtain ⟨ rd, prd ⟩ := rd; simp at h_nrd prd ⊢
-        clear *- h_nrd prd
-        simp [← BitVec.toNat_inj] at h_nrd
-        omega
-      . have h_op' := Transpiler.transpiler_opcode_561 h_transpile.1 (by simpa [h_transpile])
-        obtain ⟨ imm, rd, h_instr, h_nrd ⟩ := h_op'
-        subst instr; simp [Transpiler.transpile_op] at h_transpile
-        have h_nrd' : ¬ ((rd == regidx.Regidx 0#5) = true) := by obtain ⟨ rd, prd ⟩ := rd; simp at h_nrd prd; interval_cases rd <;> simp at h_nrd ⊢ <;> rfl
-        rw [if_neg h_nrd'] at h_transpile
-        simp [-Vector.mk_eq, and_assoc] at h_transpile; simp [← h_transpile.2.2.2.1] at h_transpile
-        simp [Transpiler.wrap_to_regidx, get_instruction_fields_row, ← h_transpile.2.2.2.2.1, Transpiler.ind, regidx_to_fin]
-        obtain ⟨ rd, prd ⟩ := rd; simp at h_nrd prd ⊢
-        clear *- h_nrd prd
-        simp [← BitVec.toNat_inj] at h_nrd
-        omega
+    := (lui_rd_properties air row h_row h_is_valid h_is_lui h_bus_wellformedness).2.1
 
     set_option maxHeartbeats 0 in
     lemma chip_bus_hypotheses [Field ExtF]
@@ -517,13 +504,54 @@ namespace Equivalence.JalLui
       (bus_effect (_executionBus_row air row) (_memoryBus_row air row) state).1 =
       (
         Sail.readReg Register.PC state = EStateM.Result.ok (BitVec.ofNat 32 ↑(air.adapter.inner.from_state.pc row 0)) state ∧
-        read_xreg (Transpiler.wrap_to_regidx (air.adapter.inner.rd_ptr row 0)) state =
-          EStateM.Result.ok (U32.toBV #v[air.adapter.inner.rd_aux_cols.prev_data_0 row 0, air.adapter.inner.rd_aux_cols.prev_data_1 row 0, air.adapter.inner.rd_aux_cols.prev_data_2 row 0, air.adapter.inner.rd_aux_cols.prev_data_3 row 0]) state)
+        (air.adapter.needs_write row 0 = 1 →
+          read_xreg (Transpiler.wrap_to_regidx (air.adapter.inner.rd_ptr row 0)) state =
+            EStateM.Result.ok (U32.toBV #v[air.adapter.inner.rd_aux_cols.prev_data_0 row 0, air.adapter.inner.rd_aux_cols.prev_data_1 row 0, air.adapter.inner.rd_aux_cols.prev_data_2 row 0, air.adapter.inner.rd_aux_cols.prev_data_3 row 0]) state))
     := by
-      have h_nw := @JalLui.ValidRows.needs_write_eq_is_valid _ _ air row (by omega) h_constraints h_bus_wellformedness
-      have h_nzd := rd_neq_0 air row h_row h_constraints h_is_valid h_bus_wellformedness
-      simp [get_instruction_fields_row] at h_nzd
+      obtain ⟨ h_nw, h_nzd, _ ⟩ | ⟨ h_nw, h_rd_z ⟩ :=
+        jallui_nw_rd_properties air row h_row h_is_valid h_constraints h_bus_wellformedness
+      . simp [
+          bus_effect,
+          _executionBus_row,
+          _memoryBus_row,
+          executionBus_row,
+          memoryBus_row,
+          h_is_valid,
+          h_nw,
+          h_nzd,
+          show ((2013265920 : FBB) = -1) by decide,
+        ]
+        simp [write_xreg, Sail.writeReg, PreSail.writeReg, cast]
+      . simp [
+          bus_effect,
+          _executionBus_row,
+          _memoryBus_row,
+          executionBus_row,
+          memoryBus_row,
+          h_is_valid,
+          h_nw,
+          h_rd_z,
+          Sail.writeReg,
+          PreSail.writeReg
+        ]
 
+    set_option maxHeartbeats 0 in
+    lemma chip_bus_effect_rdz [Field ExtF]
+      (air : Valid_VmAirWrapper_jallui FBB ExtF)
+      (row : ℕ)
+      (h_row : row ≤ air.last_row)
+      (_h_constraints : allHold air row h_row)
+      (h_is_valid : air.core.is_valid row 0 = 1)
+      (_h_bus_wellformedness : wf_propertiesToAssumePerRow air row)
+      (_h_bus : (bus_effect (_executionBus_row air row) (_memoryBus_row air row) state).1)
+      (h_nw : air.adapter.needs_write row 0 = 0)
+    :
+      (bus_effect (_executionBus_row air row) (_memoryBus_row air row) state).2 =
+      EStateM.Result.ok
+        (ExecutionResult.Retire_Success ())
+        { state with
+          regs := state.regs.insert Register.nextPC (BitVec.ofNat 32 (air.to_pc row 0)) }
+    := by
       simp [
         bus_effect,
         _executionBus_row,
@@ -532,20 +560,20 @@ namespace Equivalence.JalLui
         memoryBus_row,
         h_is_valid,
         h_nw,
-        h_nzd,
-        show ((2013265920 : FBB) = -1) by decide,
+        Sail.writeReg,
+        PreSail.writeReg
       ]
-      simp [write_xreg, Sail.writeReg, PreSail.writeReg, cast]
 
     set_option maxHeartbeats 0 in
-    lemma chip_bus_effect [Field ExtF]
+    lemma chip_bus_effect_rdnz [Field ExtF]
       (air : Valid_VmAirWrapper_jallui FBB ExtF)
       (row : ℕ)
       (h_row : row ≤ air.last_row)
       (h_constraints : allHold air row h_row)
       (h_is_valid : air.core.is_valid row 0 = 1)
       (h_bus_wellformedness : wf_propertiesToAssumePerRow air row)
-      (h_bus : (bus_effect (_executionBus_row air row) (_memoryBus_row air row) state).1)
+      (_h_bus : (bus_effect (_executionBus_row air row) (_memoryBus_row air row) state).1)
+      (h_nw : air.adapter.needs_write row 0 = 1)
     :
       let val := U32.toBV #v[air.core.rd_data_0 row 0,
                              air.core.rd_data_1 row 0,
@@ -560,15 +588,11 @@ namespace Equivalence.JalLui
             (state.regs.insert (reg_of_fin reg_idx) ((register_type_reg_of_fin_equiv reg_idx) ▸ val)
             ).insert Register.nextPC (BitVec.ofNat 32 (air.to_pc row 0)) }
     := by
-      have h_nzd := rd_neq_0 air row h_row h_constraints h_is_valid h_bus_wellformedness
-      simp [get_instruction_fields_row] at h_nzd
-
-      have h_nw := @JalLui.ValidRows.needs_write_eq_is_valid _ _ air row (by omega) h_constraints h_bus_wellformedness
-
-      have := chip_bus_hypotheses (state := state) air row h_row h_constraints h_is_valid h_bus_wellformedness
-      rw [this] at h_bus; clear this
-      obtain ⟨ h_pc, h_rd ⟩ := h_bus
-
+      have h_nzd : ¬Transpiler.wrap_to_regidx (air.adapter.inner.rd_ptr row 0) = 0 := by
+        obtain ⟨ _, h_nzd, _ ⟩ | ⟨ h_nw0, _ ⟩ :=
+          jallui_nw_rd_properties air row h_row h_is_valid h_constraints h_bus_wellformedness
+        . exact h_nzd
+        . simp [h_nw] at h_nw0
       simp [
         bus_effect,
         _executionBus_row,
